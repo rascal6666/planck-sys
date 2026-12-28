@@ -1,0 +1,112 @@
+name: Probe 21H461 OS image layout
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Fetch OS dmg members from Apple CDN
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures, hashlib, io, struct, urllib.request, zipfile
+          from pathlib import Path
+
+          URL = "https://updates.cdn-apple.com/2025SpringFCS/fullrestores/122-77166/DCA6CFE8-90E9-4B92-880D-3DE171798E40/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
+          MEMBERS = ["044-76040-038.dmg", "044-76034-038.dmg"]
+          CHUNK = 16 << 20
+
+          def fetch_range(start, end):
+              for attempt in range(6):
+                  try:
+                      req = urllib.request.Request(URL, headers={"Range": f"bytes={start}-{end}", "Accept-Encoding": "identity"})
+                      with urllib.request.urlopen(req, timeout=120) as resp:
+                          data = resp.read()
+                      if len(data) == end - start + 1:
+                          return data
+                  except Exception:
+                      if attempt == 5:
+                          raise
+
+          req = urllib.request.Request(URL, method="HEAD", headers={"Accept-Encoding": "identity"})
+          with urllib.request.urlopen(req, timeout=60) as resp:
+              total = int(resp.headers["Content-Length"])
+
+          class RemoteZip(io.RawIOBase):
+              def __init__(self, size):
+                  self.size = size
+                  self.pos = 0
+              def readable(self): return True
+              def seekable(self): return True
+              def seek(self, offset, whence=io.SEEK_SET):
+                  if whence == io.SEEK_SET: self.pos = offset
+                  elif whence == io.SEEK_CUR: self.pos += offset
+                  elif whence == io.SEEK_END: self.pos = self.size + offset
+                  return self.pos
+              def tell(self): return self.pos
+              def read(self, n=-1):
+                  if self.pos >= self.size: return b""
+                  if n is None or n < 0: n = self.size - self.pos
+                  n = min(n, self.size - self.pos)
+                  end = self.pos + n - 1
+                  data = fetch_range(self.pos, end)
+                  self.pos += len(data)
+                  return data
+
+          with zipfile.ZipFile(RemoteZip(total)) as zf:
+              for member in MEMBERS:
+                  info = zf.getinfo(member)
+                  print(member, "size", info.file_size, "compressed", info.compress_size, "offset", info.header_offset, flush=True)
+                  lhdr = fetch_range(info.header_offset, info.header_offset + 29)
+                  _, _, _, _, _, _, _, _, _, fn_len, ex_len = struct.unpack("<IHHHHHIIIHH", lhdr)
+                  data_start = info.header_offset + 30 + fn_len + ex_len
+                  out = Path(member)
+                  ranges = [(off, min(info.file_size, off + CHUNK) - 1) for off in range(0, info.file_size, CHUNK)]
+                  with out.open("wb") as f, concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+                      futs = [pool.submit(fetch_range, data_start + s, data_start + e) for s, e in ranges]
+                      for i, fut in enumerate(futs):
+                          f.write(fut.result())
+                  print("wrote", out, out.stat().st_size, flush=True)
+          PY
+
+      - name: Inspect images
+        run: |
+          set +e
+          {
+          for f in 044-76040-038.dmg 044-76034-038.dmg; do
+            echo "===================== $f ====================="
+            ls -l "$f"
+            echo "----- hdiutil imageinfo -----"
+            hdiutil imageinfo "$f" | head -80
+            echo "----- hdiutil attach -----"
+            out=$(hdiutil attach -readonly -nobrowse -owners off "$f" 2>&1)
+            echo "$out"
+            echo "----- diskutil list -----"
+            diskutil list
+            echo "----- diskutil apfs list -----"
+            diskutil apfs list
+            echo "----- diskutil info all -----"
+            diskutil info -all | grep -E "Device Identifier|Device Node:|Volume Name|Volume UUID|Disk / Partition UUID|Part of Whole|APFS Physical Store|APFS Container|Container Total Space|Volume Size|File System Personality" | head -160
+            dev=$(echo "$out" | awk '/^\/dev\/disk/{print $1; exit}')
+            echo "detaching $dev"
+            hdiutil detach "$dev" -force
+            sleep 2
+          done
+          } 2>&1 | tee inspect.txt
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: os-image-probe
+          path: inspect.txt
+          if-no-files-found: error
+          retention-days: 7
