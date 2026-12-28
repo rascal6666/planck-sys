@@ -36,11 +36,18 @@ jobs:
           .text
           .globl _start
           _start:
+            adr x1, msg
+            mov x2, #12
+            mov x0, #1
+            mov x16, #4
+            svc #0x80
             mov x16, #${syscall}
             mov x0, #0
             svc #0x80
           1:
             b 1b
+          msg:
+            .ascii "LAUNCHD_UP\n"
           ASM
           clang -target arm64-apple-ios17.0 -nostdlib -Wl,-static -Wl,-e,_start \
             -Wl,-platform_version,ios,17.0,17.0 -o launchd.raw launchd.S
@@ -75,9 +82,19 @@ jobs:
           sudo newfs_apfs -v root "$dev"
           hdiutil detach "$dev"
           hdiutil attach -imagekey diskimage-class=CRawDiskImage root.img
-          sudo mkdir -p /Volumes/root/sbin
+          # devfs mount needs /dev on the root volume, and launchd/console
+          # paths expect the usual directory skeleton (first boot died with
+          # devfs_kernel_mount: kernel_mount failed: 2 on an /sbin-only root).
+          sudo mkdir -p /Volumes/root/sbin /Volumes/root/dev /Volumes/root/tmp \
+            /Volumes/root/private/var /Volumes/root/private/etc \
+            /Volumes/root/usr/lib /Volumes/root/usr/bin \
+            /Volumes/root/System/Library /Volumes/root/Library /Volumes/root/Users \
+            /Volumes/root/Applications /Volumes/root/Volumes
+          sudo chmod 1777 /Volumes/root/tmp
           sudo cp launchd /Volumes/root/sbin/launchd
           sudo chmod 755 /Volumes/root/sbin/launchd
+          sudo ln -sfn private/etc /Volumes/root/etc
+          sudo ln -sfn private/var /Volumes/root/var
           ls -l /Volumes/root/sbin/launchd
           diskutil info /Volumes/root > rootuuid.txt
           grep -E "Volume UUID|Volume Name|Container|Device Node" rootuuid.txt || true
