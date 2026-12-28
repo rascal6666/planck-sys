@@ -1,0 +1,25 @@
+name: runner probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: uname -a; echo linux-runner-ok
+  macos14:
+    runs-on: macos-14
+    steps:
+      - run: sw_vers; echo macos14-runner-ok
+  macos15:
+    runs-on: macos-15
+    steps:
+      - run: sw_vers; echo macos15-runner-ok
+  macos26:
+    runs-on: macos-26
+    steps:
+      - run: sw_vers; echo macos26-runner-ok
