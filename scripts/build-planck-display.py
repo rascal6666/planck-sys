@@ -2773,9 +2773,11 @@ __attribute__((noreturn, noinline)) void native_legacy_backend_guard(unsigned sl
           (unsigned)native_legacy_transfer_status);
 }
 
-// Optional GPU/DPU weak_import hooks not defined by Adreno630
-volatile uint32_t native_ufs_dpu_state = 0;
-uint32_t native_ufs_dpu_map(unsigned, const uint64_t *, unsigned) { return 0; }
+// Optional GPU/DPU weak_import hooks not defined by Adreno630.
+// native_ufs_dpu_state / native_ufs_dpu_map come from ShengUfs (libShengUfs.a,
+// NativeUfs.o) since CONFIG_XNU_NATIVE_UFS=y: defining them here as well made
+// the final link fail with duplicate symbols. Only the Adreno630 hooks that
+// nothing else provides stay.
 bool native_adreno_surface_fence(uint64_t, uint64_t, uint64_t, void *) { return false; }
 void native_adreno_register_display_wake(void (*)(void *), void *) {}
 void native_adreno_arm_display_watch(uint32_t, uint32_t, uint32_t, bool) {}
