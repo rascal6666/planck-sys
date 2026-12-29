@@ -3108,3 +3108,39 @@ void NativeUfs::stop (IOService *provider)
   fMap.reset ();
   IOService::stop (provider);
 }
+
+
+/* NativeVerificationStub_planck: no signed owner-root policy bundle exists for this
+   bring-up tree. Provide the VerifiedRoot symbols libShengUfs.a references with a
+   disabled policy: verified_root_policy_count == 0 makes configureVerification()
+   return false at "policy count invalid" before the key is ever read, the vr_*
+   entry points refuse, and boot_progress_poll is a weak no-op (NativeUfs calls it
+   behind a NULL guard on every window read). */
+extern "C" {
+extern const uint8_t verified_root_key[VR_KEY_BYTES] = { 0 };
+extern const struct vr_crypto vr_xnu_crypto = { nullptr, nullptr };
+extern const NativeVerifiedBlockPolicy verified_root_policies[1] = { { nullptr, 0 } };
+extern const uint64_t verified_root_policy_count = 0;
+
+int vr_open (const uint8_t *, size_t, const uint8_t[VR_KEY_BYTES], uint64_t,
+             const struct vr_crypto *, struct vr_view *)
+{
+    return VR_FORMAT;
+}
+
+int vr_open_header (const uint8_t *, size_t, const uint8_t[VR_KEY_BYTES], uint64_t,
+                    const struct vr_crypto *, struct vr_view *)
+{
+    return VR_FORMAT;
+}
+
+int vr_verify_block (const struct vr_view *, uint64_t, const void *, size_t,
+                     const struct vr_crypto *)
+{
+    return VR_BLOCK;
+}
+
+__attribute__((weak)) void boot_progress_poll (void)
+{
+}
+}
