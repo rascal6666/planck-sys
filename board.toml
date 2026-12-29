@@ -19,26 +19,26 @@ chip_id = 0x8011
 board_id = 12
 fetch = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache"]
 
+# This device repository is schema v1: "archives" entries are commands, not
+# component references (component: only works with schema_version = 2).
+# ShengUfs is vendored at drivers/ShengUfs (pinned 8f7ea0f + SDM850 constants,
+# UfsSocConstants.h defaults to the gcc-sdm845 block) so build-arm-driver.py
+# compiles it into build/sheng-ufs/libShengUfs.a directly.
 [kernel]
 defconfig = "planck_defconfig"
 archives = [
   "build-corecrypto-14.py",
   "build-corecrypto-14.py --namespace",
-  "component:ArmDTPlatform",
-  "component:ArmCpu",
-  "component:SoftwareAES",
-  "component:VirtioMmioBlock",
-  "component:ShengUfs",
+  "build-arm-driver.py ArmDTPlatform",
+  "build-arm-driver.py ArmCpu",
+  "build-arm-driver.py SoftwareAES",
+  "build-arm-driver.py ShengUfs",
   "build-software-aes-bindings.py",
   "build-libpthread-kernel.py",
   "build-planck-shim.py",
   "build-planck-display.py",
   "build-planck-adreno630.py",
 ]
-
-[components]
-include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "ShengUfs"]
-
 # The prelink pins are the fajita values for the unchanged 21H461 kernelcache.
 # The roots are the generic ARM platform set: no planck-specific kext is
 # claimed yet.
