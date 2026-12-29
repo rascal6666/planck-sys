@@ -405,6 +405,16 @@ static void smmuBypassStream (uint16_t stream, OSSharedPtr<IOMemoryMap> &keep, u
   gRootDiagnostic.smmuId1 = read32 (smmu, 0x24);
   gRootDiagnostic.smmuId2 = read32 (smmu, 0x28);
   gRootDiagnostic.smmuSlot = plan.slot;
+  if (plan.preset) {
+    // The firmware's own mapping for this stream stays in place (hardware 2026-12-29: UEFI
+    // leaves mask 0xf, TYPE=TRANSLATE, bank 2 at slot 5). Report the slot, the entry's bank
+    // and its CBAR; no stream-match, S2CR or context-bank register is written.
+    gRootDiagnostic.smr = plan.smr; gRootDiagnostic.s2cr = plan.s2cr;
+    report[0] = plan.slot | (plan.bank << 16);
+    report[1] = read32 (smmu, 0x1000 + 4 * plan.bank);
+    report[2] = plan.s2cr;
+    return;
+  }
   if (plan.error) {
     gRootDiagnostic.stage = "SMMU planning";
     gRootDiagnostic.result = static_cast<uint32_t> (kIOReturnNotReady);
@@ -851,7 +861,7 @@ void NativeUfs::inspectSmmu (void)
       valid++;
       typeCount[(s2cr >> 16) & 3]++;
       uint32_t mask = (smr >> 16) & 0x7fff;
-      if (match == 0xffff && (((smr ^ 0x60U) & 0x7fffU) & ~mask) == 0) {
+      if (match == 0xffff && (((smr ^ uint32_t (UFS_STREAM_ID)) & 0x7fffU) & ~mask) == 0) {
         match = index;
         matchSmr = smr;
         matchS2cr = s2cr;
@@ -861,9 +871,9 @@ void NativeUfs::inspectSmmu (void)
   panic ("NATIVE_UFS smmu\n"
          "scr0=%08x idr0=%08x idr1=%08x gfsr=%08x\n"
          "nsmr=%u valid=%u types t0=%u t1=%u t2=%u\n"
-         "sid0x60 match=%x smr=%08x s2cr=%08x",
+         "sid=%x match=%x smr=%08x s2cr=%08x",
          scr0, idr0, idr1, gfsr, count, valid, typeCount[0], typeCount[1], typeCount[2],
-         match, matchSmr, matchS2cr);
+         UFS_STREAM_ID, match, matchSmr, matchS2cr);
 }
 
 // Read-only context-bank survey (native-ufs-probe=8): CBAR/CBA2R in gr1 and SCTLR/TTBR0 in the

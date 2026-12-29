@@ -4,6 +4,9 @@ struct UfsSmmuPlan {
   unsigned slot = 0xffffffffU, bank = 0, pages = 0;
   uint32_t smr = 0, s2cr = 0;
   bool reuse = false;
+  // A single non-fault entry the firmware left for this stream (mask allowed, its own
+  // context bank): adopted untouched, nothing is written to the stream-match table.
+  bool preset = false;
   const char *error = nullptr;
 };
 // ARM IHI 0062D.c sections 1.6 and 3.7: VA64=0 still rejects inputs above
@@ -37,7 +40,7 @@ static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes
   unsigned banks = idr1 & 255;
   p.pages = 1U << (((idr1 >> 28) & 7) + 1);
   if ((idr1 >> 31) || !count || p.pages > 128 || banks < 2 || banks > 128 ||
-      (p.pages + banks) * 4096 > 0xd0000) {
+      (p.pages + banks) * 4096 > UFS_SMMU_WINDOW) {
     p.error = "unsupported SMMU geometry"; return p;
   }
   if (count > 128) count = 128; // Firmware's reliably accessible groups only.
@@ -56,11 +59,21 @@ static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes
     bool ourBank = ((s2cr >> 16) & 3) == 0 && (s2cr & 255) == p.bank;
     if (match) {
       ++matches;
-      if (matches > 1 || mask || !ourBank) {
+      if (matches > 1) {
         p.slot = i; p.smr = smr; p.s2cr = s2cr;
         p.error = "conflicting UFS stream mapping"; return p;
       }
-      p.reuse = true; p.slot = i;
+      // Hardware 2026-12-29: Huawei UEFI leaves SMR=0x800f0100 S2CR=0x2 at slot 5 (mask 0xf,
+      // stream 0x100, TYPE=TRANSLATE, bank 2): the stream the firmware itself does UFS DMA
+      // through. Adopt any single non-FAULT entry covering the stream as it stands; the
+      // firmware's table already maps the request list it handed us.
+      if (((s2cr >> 16) & 3U) != 2U && (s2cr & 0xffU) < banks) {
+        p.preset = true; p.reuse = true; p.slot = i; p.smr = smr; p.s2cr = s2cr;
+        p.bank = s2cr & 0xffU;
+        return p;
+      }
+      p.slot = i; p.smr = smr; p.s2cr = s2cr;
+      p.error = "conflicting UFS stream mapping"; return p;
     } else if (ourBank) {
       p.slot = i; p.smr = smr; p.s2cr = s2cr;
       p.error = "reserved context bank already used"; return p;
@@ -106,6 +119,7 @@ template <class Read, class Write>
 static const char *configureUfsSmmu(const UfsSmmuPlan &p, uint16_t stream, Read read, Write write)
 {
   if (p.error) return p.error;
+  if (p.preset) return nullptr;
   unsigned cb = (p.pages + p.bank) * 4096;
   if (!p.reuse) write(cb, 0);
   if (read(cb) != 0) return "SMMU bypass disable readback";
