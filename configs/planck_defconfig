@@ -29,3 +29,7 @@ CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
 CONFIG_XNU_NATIVE_ADRENO=y
 CONFIG_XNU_NATIVE_ADRENO_ARCHIVE="{tree}/build/adreno740/libAdreno740.a"
 CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/planck-shim/libPlanckShim.a"
+# NativeUfs (ShengUfs) UFS storage driver: SDM850 uses the gcc-sdm845 UFS_PHY
+# register block (patches/shengufs/0001-per-soc-constants.patch selects it by name).
+CONFIG_XNU_NATIVE_UFS=y
+CONFIG_XNU_UFS_SOC="SDM850"

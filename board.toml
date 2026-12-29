@@ -24,15 +24,20 @@ defconfig = "planck_defconfig"
 archives = [
   "build-corecrypto-14.py",
   "build-corecrypto-14.py --namespace",
-  "build-arm-driver.py ArmDTPlatform",
-  "build-arm-driver.py ArmCpu",
-  "build-arm-driver.py SoftwareAES",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "component:SoftwareAES",
+  "component:VirtioMmioBlock",
+  "component:ShengUfs",
   "build-software-aes-bindings.py",
   "build-libpthread-kernel.py",
   "build-planck-shim.py",
   "build-planck-display.py",
   "build-planck-adreno630.py",
 ]
+
+[components]
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "ShengUfs"]
 
 # The prelink pins are the fajita values for the unchanged 21H461 kernelcache.
 # The roots are the generic ARM platform set: no planck-specific kext is
@@ -117,6 +122,9 @@ kernel_args = [
   "fb-gpu=1",
   "tu-debug=noubwc,nocb",
   "tu-cb=0",
+  # NativeUfs bring-up stage: 2 = read-only GCC + UFS controller register dump
+  # (NativeUfs::inspect prints the dump through a panic screen).
+  "native-ufs-probe=2",
 ]
 # 21H461 base OS text_fixups (4) + 21H461 sRGB/BGRA8 display format policy (8, UniXNU-sm-t733 / UniXNU-gts7xlwifi):
 # forces RenderBox RB::ColorMode::pixel_format onto BGRA8 and QuartzCore CADeviceUseCIF10/compression/EDR/HDR flags to false,
