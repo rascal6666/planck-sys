@@ -2888,6 +2888,12 @@ bool NativeUfs::start (IOService *provider)
   // Default: match for observability only, never touch the controller. Hardware work runs once,
   // from the root-device personality; the ufshc nub match stays observation-only.
   if ((!probe && !rootMode) || !OSDynamicCast (IOPlatformExpertDevice, provider)) {
+    // Planck bring-up self-test (2026-12-29): the driver was reached but will not run any
+    // hardware path. Say so on the panic screen instead of returning silently to a normal
+    // boot, so probe==0 (boot-argument missing) is distinguishable from provider mismatch.
+    panic ("PLANCK_UFS_SELFTEST refused probe=%u root=%u provider=%s",
+           probe, rootMode,
+           OSDynamicCast (IOPlatformExpertDevice, provider) ? "platform" : "other");
     return false;
   }
   unsigned diagnostic = 0;
