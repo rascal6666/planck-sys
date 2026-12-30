@@ -2899,6 +2899,13 @@ bool NativeUfs::start (IOService *provider)
   unsigned diagnostic = 0;
   PE_parse_boot_argn ("native-ufs-diagnostics", &diagnostic, sizeof (diagnostic));
   gRootDiagnosticEnabled = diagnostic == 1;
+  // Planck bring-up probe (temporary): prove whether start() is reached with the
+  // requested probe level before adoptAndRead(), which otherwise always panics.
+  if (probe == 4 || probe == 5 || probe == 9) {
+    panic ("PLANCK_UFS_START probe=%u root=%u provider=%s",
+           probe, rootMode,
+           OSDynamicCast (IOPlatformExpertDevice, provider) ? "platform" : "other");
+  }
   if (probe == 2) {
     inspect ();
   }
